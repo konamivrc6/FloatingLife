@@ -245,8 +245,9 @@ def step_blank_lines(text):
     text = text.replace(TABLE_NL_TOKEN, '|\n|')
 
     text = text.replace(LARGE_BLANK_TOKEN, '\n\n<br/>\n<br/>\n<br/>\n\n')
-    text = re.sub(r'(>[^\n]*)\n\n(>)', r'\1\n\2', text)
-    return text.replace('>\n\n>', '>\n>')
+    # 引用标记必须锚在行首：不锚定的话，`<br/>` 结尾的 `>` 会被当成引用行，还会把下一个 `>` 当作 group 2 消费掉。re.sub 从消费位置之后继续扫描，真正的引用行因此无法参与下一轮匹配，每行错开一格，整段引用被空行切开。
+    text = re.sub(r'(?m)^([ \t]*>[^\n]*)\n\n(?=[ \t]*>)', r'\1\n', text)
+    return text
 
 
 def restore_placeholders(text):
