@@ -7,3 +7,5 @@
 /*  */
 
 <br>
+
+<p align="right">右对齐</p>

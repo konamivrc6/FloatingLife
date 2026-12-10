@@ -27,12 +27,18 @@ LINE_BLANK_CHARS = ' \u3000\u200B'
 SPAN_OPEN = '<span style="text-emphasis: dot; text-emphasis-position: under;">'
 SPAN_CLOSE = '</span>'
 
-PARAGRAPH_OPEN = '<p align="center">'
+# 段落对齐标签：四种 align 值的开标签各藏一个占位符，闭合标签共用。新增 align 值只需在 PARAGRAPH_OPEN_TOKENS 里加一行。
+# 逐字面量匹配而不是正则：值必须完整写出，避免误伤 `<p align="…">` 以外的 HTML；代价是大小写、引号风格、多余空格都必须与这里完全一致。
+PARAGRAPH_OPEN_TOKENS = {
+    '<p align="center">': 'PARAGRAPH_START_CENTER_PLACEHOLDER',
+    '<p align="right">': 'PARAGRAPH_START_RIGHT_PLACEHOLDER',
+    '<p align="left">': 'PARAGRAPH_START_LEFT_PLACEHOLDER',
+    '<p align="justify">': 'PARAGRAPH_START_JUSTIFY_PLACEHOLDER',
+}
 PARAGRAPH_CLOSE = '</p>'
 
 DOT_START_TOKEN = 'DOT_START_PLACEHOLDER'
 DOT_END_TOKEN = 'DOT_END_PLACEHOLDER'
-PARAGRAPH_START_TOKEN = 'PARAGRAPH_START_PLACEHOLDER'
 PARAGRAPH_END_TOKEN = 'PARAGRAPH_END_PLACEHOLDER'
 COMMENT_START_TOKEN = 'COMMENTS_PLACEHOLDER_START'
 COMMENT_END_TOKEN = 'COMMENTS_PLACEHOLDER_END'
@@ -44,7 +50,7 @@ COMMENT_END_TOKEN = 'COMMENTS_PLACEHOLDER_END'
 PLACEHOLDERS = {
     DOT_START_TOKEN: (SPAN_OPEN, True),
     DOT_END_TOKEN: (SPAN_CLOSE, True),
-    PARAGRAPH_START_TOKEN: (PARAGRAPH_OPEN, True),
+    **{token: (opener, True) for opener, token in PARAGRAPH_OPEN_TOKENS.items()},
     PARAGRAPH_END_TOKEN: (PARAGRAPH_CLOSE, True),
     COMMENT_START_TOKEN: ('/*', False),
     COMMENT_END_TOKEN: ('*/', False),
@@ -180,10 +186,11 @@ def step_hygiene(text):
 
 
 def mask_deferred_placeholders(text):
-    """把 DOT span 与居中段落标签藏成占位符，交给 restore_placeholders 统一还原。"""
+    """把 DOT span 与四种对齐值的段落标签藏成占位符，交给 restore_placeholders 统一还原。"""
     text = text.replace(SPAN_OPEN, DOT_START_TOKEN)
     text = text.replace(SPAN_CLOSE, DOT_END_TOKEN)
-    text = text.replace(PARAGRAPH_OPEN, PARAGRAPH_START_TOKEN)
+    for opener, token in PARAGRAPH_OPEN_TOKENS.items():
+        text = text.replace(opener, token)
     return text.replace(PARAGRAPH_CLOSE, PARAGRAPH_END_TOKEN)
 
 
