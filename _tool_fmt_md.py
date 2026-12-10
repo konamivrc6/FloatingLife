@@ -16,6 +16,12 @@ import time
 import _lib.toolignore as toolignore
 
 
+# ── 整行空白判定 ──────────────────────────────────────────────────
+
+# 整行可视为空白的字符：半角空格、全角空格、零宽空格。零宽空格在 step_hygiene 里已被全局删掉，这里仍列入，是为了让 step_whitespace_only_lines 不依赖上游顺序，单独调用也成立。
+LINE_BLANK_CHARS = ' \u3000\u200B'
+
+
 # ── 跨步骤占位符：mask_deferred_placeholders 写入，restore_placeholders 统一还原 ──
 
 SPAN_OPEN = '<span style="text-emphasis: dot; text-emphasis-position: under;">'
@@ -236,6 +242,18 @@ def step_underscore(text):
     return text.replace(UNDERSCORE_TOKEN, '_')
 
 
+def step_whitespace_only_lines(text):
+    """整行只含空白字符时清空该行；行首是 `>` 且整行只由 `>` 与空白组成时，删掉全部空白只留下 `>`（`> >` → `>>`）。
+
+    只处理「整行」：行内出现 `>` 以外的实际文字（如 `> 引用正文`）一律不动。放在 step_blank_lines 之前，清空后的行才能正常参与空行压缩与引用行合并。"""
+    text = re.sub(rf'^[{LINE_BLANK_CHARS}]+$', '', text, flags=re.M)
+
+    def strip_blanks(match):
+        return re.sub(rf'[{LINE_BLANK_CHARS}]', '', match.group(0))
+
+    return re.sub(rf'^(?=>)[{LINE_BLANK_CHARS}>]+$', strip_blanks, text, flags=re.M)
+
+
 def step_blank_lines(text):
     """空行标准化：删行尾空格、压缩连续空行、把三连空行展开成 <br/> 段、保护表格行、合并引用行。
 
@@ -282,6 +300,7 @@ def format_markdown(text):
     text = step_number_unit_space(text)
     text = step_emphasis(text)
     text = step_underscore(text)
+    text = step_whitespace_only_lines(text)
     text = step_blank_lines(text)
     text = restore_placeholders(text)
     return unmask_code_blocks(text, blocks)
