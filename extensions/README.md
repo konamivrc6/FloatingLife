@@ -2,11 +2,13 @@
 
 这个目录放小说仓库自用的 VS Code 扩展，每个扩展一个子文件夹。`pack_vsix.py` 是共享的打包脚本。
 
-目前有两个：
+目前有三个：
 
 - `floatinglife-markdown-highlight`，负责静态正则染色和最近 7 秒输入的临时染色。
 
 - `markdown-fmt-runner`，在 Markdown 里敲 `///fmt` 再回车，调用 `_tool_fmt_md.py` 排版当前文件。它的名称与设置项刻意不带项目名，方便挪到别的仓库用。
+
+- `branch-status`，状态栏显示当前分支，左格同步状态、右格按分支名规则染色。同样不带项目名。
 
 ## 打包 & 安装
 
@@ -128,3 +130,12 @@ python extensions/pack_vsix.py <扩展文件夹名> [<扩展文件夹名> ...]
 
 - 进程退出后**​主动读盘回填​**，不能只依赖文件监视器；回填前检查 `doc.isDirty`，避免吞掉排版期间的新输入。
 
+## branch-status
+
+状态栏两格：左格 `已同步` / `未同步`，右格分支名。分支名按规则染色——含 `main` 红、含 `draft` 紫、含 `ing` 绿、都不命中黄。
+
+同步判定的口径是三条全满足：有上游、`ahead` / `behind` 为 0、工作区干净（含未跟踪文件）。细节和边界写在 `branch-status/README.md`。
+
+左键分支格弹本地分支选择器，选中即 checkout；**未同步一律拦下**，只弹警告说明原因。
+
+状态栏 item 没有右键 API——`StatusBarItem` 只有左键 `command`，`contributes.menus` 里也没有通用 `statusBar` 菜单 id。以后想在状态栏做菜单，一律走左键 QuickPick。

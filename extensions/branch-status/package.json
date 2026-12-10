@@ -1,0 +1,56 @@
+{
+  "name": "branch-status",
+  "displayName": "分支状态",
+  "description": "状态栏常驻当前 Git 分支：左格标注是否与上游同步，右格按分支名规则染色。",
+  "version": "0.1.0",
+  "publisher": "local",
+  "engines": {
+    "vscode": "^1.70.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./main.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "branchStatus.switchBranch",
+        "title": "切换分支",
+        "category": "分支状态"
+      }
+    ],
+    "configuration": {
+      "title": "分支状态",
+      "properties": {
+        "branchStatus.colorMain": {
+          "type": "string",
+          "default": "#E05561",
+          "description": "分支名含 main 时的颜色（优先级最高）。默认红，与浮生高亮的「丢弃」同色。"
+        },
+        "branchStatus.colorDraft": {
+          "type": "string",
+          "default": "#BF8FFF",
+          "description": "分支名含 draft 时的颜色。默认紫，与浮生高亮的「最近输入」同色。"
+        },
+        "branchStatus.colorWip": {
+          "type": "string",
+          "default": "#4CAF50",
+          "description": "分支名含 ing 时的颜色（优先级最低，排在 main / draft 之后）。默认绿，与浮生高亮的「完成」同色。"
+        },
+        "branchStatus.colorDefault": {
+          "type": "string",
+          "default": "#E5C07B",
+          "description": "分支名三条规则都没命中时的颜色。默认黄，与浮生高亮的 timeX 同色。"
+        },
+        "branchStatus.unsyncedColor": {
+          "type": "string",
+          "default": "#E05561",
+          "description": "「未同步」那一格的颜色。默认红；「已同步」不设颜色，跟随当前主题的 statusBar.foreground。"
+        }
+      }
+    }
+  }
+}
