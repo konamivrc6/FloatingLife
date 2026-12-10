@@ -8,4 +8,6 @@
 
 <br>
 
+<p align="center">居中</p>
+
 <p align="right">右对齐</p>
