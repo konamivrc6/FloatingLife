@@ -21,8 +21,13 @@ import _lib.toolignore as toolignore
 SPAN_OPEN = '<span style="text-emphasis: dot; text-emphasis-position: under;">'
 SPAN_CLOSE = '</span>'
 
+PARAGRAPH_OPEN = '<p align="center">'
+PARAGRAPH_CLOSE = '</p>'
+
 DOT_START_TOKEN = 'DOT_START_PLACEHOLDER'
 DOT_END_TOKEN = 'DOT_END_PLACEHOLDER'
+PARAGRAPH_START_TOKEN = 'PARAGRAPH_START_PLACEHOLDER'
+PARAGRAPH_END_TOKEN = 'PARAGRAPH_END_PLACEHOLDER'
 COMMENT_START_TOKEN = 'COMMENTS_PLACEHOLDER_START'
 COMMENT_END_TOKEN = 'COMMENTS_PLACEHOLDER_END'
 
@@ -33,6 +38,8 @@ COMMENT_END_TOKEN = 'COMMENTS_PLACEHOLDER_END'
 PLACEHOLDERS = {
     DOT_START_TOKEN: (SPAN_OPEN, True),
     DOT_END_TOKEN: (SPAN_CLOSE, True),
+    PARAGRAPH_START_TOKEN: (PARAGRAPH_OPEN, True),
+    PARAGRAPH_END_TOKEN: (PARAGRAPH_CLOSE, True),
     COMMENT_START_TOKEN: ('/*', False),
     COMMENT_END_TOKEN: ('*/', False),
 }
@@ -167,10 +174,11 @@ def step_hygiene(text):
 
 
 def mask_deferred_placeholders(text):
-    """把 DOT span 的两个标签藏成占位符，交给 restore_placeholders 统一还原。"""
+    """把 DOT span 与居中段落标签藏成占位符，交给 restore_placeholders 统一还原。"""
     text = text.replace(SPAN_OPEN, DOT_START_TOKEN)
     text = text.replace(SPAN_CLOSE, DOT_END_TOKEN)
-    return text
+    text = text.replace(PARAGRAPH_OPEN, PARAGRAPH_START_TOKEN)
+    return text.replace(PARAGRAPH_CLOSE, PARAGRAPH_END_TOKEN)
 
 
 def _replace_dashes_callback(match):
