@@ -1,8 +1,8 @@
 {
   "name": "markdown-fmt-runner",
   "displayName": "Markdown 排版触发器",
-  "description": "在 Markdown 里敲 ///fmt 再回车，调用 _tool_fmt_md.py 排版当前文件。",
-  "version": "0.1.0",
+  "description": "在 Markdown 里敲 /fmt 或 、fmt 再回车，调用 _tool_fmt_md.py 排版当前文件。",
+  "version": "0.3.0",
   "publisher": "local",
   "engines": {
     "vscode": "^1.70.0"
@@ -29,12 +29,12 @@
         "markdownFmt.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "敲触发器（默认 ///fmt）时自动排版。命令面板里的「Markdown: 排版当前 Markdown 文件」不受此项影响。"
+          "description": "敲触发器（默认 /fmt 或 、fmt）时自动排版。命令面板里的「Markdown: 排版当前 Markdown 文件」不受此项影响。"
         },
         "markdownFmt.trigger": {
           "type": "string",
-          "default": "///fmt",
-          "description": "触发词。在 Markdown 中敲出它、紧接着按回车才会触发；触发词和这次回车都会被删掉。写在 fenced 代码块里不触发。"
+          "default": "/fmt,、fmt",
+          "description": "触发词，多个用逗号分隔。在 Markdown 中敲出它、紧接着按回车才会触发；触发词和这次回车都会被删掉。写在 fenced 代码块里不触发。"
         },
         "markdownFmt.scriptPath": {
           "type": "string",

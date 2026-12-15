@@ -5,7 +5,7 @@ const vscode = require('vscode');
 
 // 默认用相对路径：按「当前文件所在的工作区根目录」解析，换机器、换盘符都不用改设置。
 const DEFAULT_SCRIPT_PATH = '_tool_fmt_md.py';
-const DEFAULT_TRIGGER = '///fmt';
+const DEFAULT_TRIGGER = '/fmt,、fmt';
 const DEFAULT_PYTHON = 'python';
 
 // 排版一整部长篇小说（148 KB）实测约 0.7 s；60 s 还跑不完只可能是参数写错，让脚本退化成了递归模式。
@@ -20,12 +20,22 @@ const ENTER_INSERT = /^[\r\n]+[ \t]*(?:[-*+][ \t]+|\d+\.[ \t]+|>)?$/;
 
 // ---- 设置 ----
 
+function parseTriggers(raw) {
+  const triggers = String(raw || '')
+    .split(/[,，]/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  // 长词优先，避免同时命中多个触发词时截短了删除范围。
+  triggers.sort((a, b) => b.length - a.length);
+  return triggers;
+}
+
 function getSettings() {
   const cfg = vscode.workspace.getConfiguration(CONFIG_SECTION);
-  const trigger = String(cfg.get('trigger', DEFAULT_TRIGGER) || '');
+  const triggers = parseTriggers(cfg.get('trigger', DEFAULT_TRIGGER));
   return {
     enabled: cfg.get('enabled', true),
-    trigger: trigger.length ? trigger : DEFAULT_TRIGGER,
+    triggers: triggers.length ? triggers : parseTriggers(DEFAULT_TRIGGER),
     scriptPath: cfg.get('scriptPath', DEFAULT_SCRIPT_PATH) || DEFAULT_SCRIPT_PATH,
     pythonPath: cfg.get('pythonPath', DEFAULT_PYTHON) || DEFAULT_PYTHON,
   };
@@ -33,12 +43,12 @@ function getSettings() {
 
 // ---- 触发词识别 ----
 
-// 在本次改动里找「敲 ///fmt 再回车」的命中，返回 { start, end, expected }（改动后的文档坐标）。
+// 在本次改动里找「敲触发词再回车」的命中，返回 { start, end, expected }（改动后的文档坐标）。
 //
-// 判据只有三条：这次改动是一次回车、回车前那一段正好是触发词、不在代码块里。只看光标左侧，
+// 判据只有三条：这次改动是一次回车、回车前那一段正好是某个触发词、不在代码块里。只看光标左侧，
 // 不必猜用户敲到第几个字符。删除范围覆盖整次插入（触发词 + 回车及其自动缩进），否则残留的换行
 // 会和原有空行凑成 \n\n\n，排版工具会把它当成三连空行，插出一段 <br/>。
-function findTriggerHit(doc, changes, trigger) {
+function findTriggerHit(doc, changes, triggers) {
   // 一次回车会插入换行，以及编辑器自动补的缩进或列表符号（在列表里回车得到的是 "\n- "）。
   // 这些都属于「这一次回车」，删的时候要一并撤掉。
   if (!changes.some((c) => ENTER_INSERT.test(c.text))) return null;
@@ -51,7 +61,11 @@ function findTriggerHit(doc, changes, trigger) {
   for (const change of sorted) {
     if (ENTER_INSERT.test(change.text)) {
       const start = change.rangeOffset + shift; // 换行在改动后的偏移
-      if (start >= trigger.length && text.slice(start - trigger.length, start) === trigger) {
+      // triggers 已按长度降序，第一个命中的就是最长匹配。
+      const trigger = triggers.find(
+        (t) => start >= t.length && text.slice(start - t.length, start) === t
+      );
+      if (trigger) {
         hit = {
           start: start - trigger.length,
           end: start + change.text.length,
@@ -297,10 +311,10 @@ function activate(context) {
     const doc = event.document;
     if (doc.languageId !== 'markdown' || doc.uri.scheme !== 'file') return;
 
-    const hit = findTriggerHit(doc, event.contentChanges, settings.trigger);
+    const hit = findTriggerHit(doc, event.contentChanges, settings.triggers);
     if (!hit) return;
 
-    // 代码块里的 ///fmt 多半是正文或示例，不当作命令。这一步要取全文，所以只在命中触发词后才做。
+    // 代码块里的触发词多半是正文或示例，不当作命令。这一步要取全文，所以只在命中触发词后才做。
     if (isInsideFence(doc.getText(), hit.start)) return;
 
     const editor = vscode.window.visibleTextEditors.find((e) => e.document === doc);

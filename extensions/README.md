@@ -6,7 +6,7 @@
 
 - `floatinglife-markdown-highlight`，负责静态正则染色和最近 7 秒输入的临时染色。
 
-- `markdown-fmt-runner`，在 Markdown 里敲 `///fmt` 再回车，调用 `_tool_fmt_md.py` 排版当前文件。它的名称与设置项刻意不带项目名，方便挪到别的仓库用。
+- `markdown-fmt-runner`，在 Markdown 里敲 `/fmt` 或 `、fmt` 再回车，调用 `_tool_fmt_md.py` 排版当前文件。它的名称与设置项刻意不带项目名，方便挪到别的仓库用。
 
 - `branch-status`，状态栏显示当前分支，左格同步状态、右格按分支名规则染色。同样不带项目名。
 
@@ -118,7 +118,7 @@ python extensions/pack_vsix.py <扩展文件夹名> [<扩展文件夹名> ...]
 
 ## markdown-fmt-runner
 
-在 Markdown 里敲 `///fmt` 再回车，删掉触发词与这次回车，保存文件，用当前文件路径调用 `_tool_fmt_md.py`，跑完把磁盘结果换回编辑器。
+在 Markdown 里敲 `/fmt` 或 `、fmt` 再回车，删掉触发词与这次回车，保存文件，用当前文件路径调用 `_tool_fmt_md.py`，跑完把磁盘结果换回编辑器。
 
 它和高亮扩展没有共用状态：不发装饰、不碰 `timeX` 正则，所以拆成独立扩展没有层叠问题，可以单独禁用。它的名称、命令 ID、设置项前缀都刻意不带项目名（`markdownFmt.*`），挪到别的仓库也能直接用——脚本路径默认是相对路径 `_tool_fmt_md.py`，按工作区根目录解析。
 
