@@ -1,10 +1,10 @@
 """Markdown 排版标准化：备份 → 标准化 → 写回。正文排版的唯一权威。
 
-全部步骤只作用于 fenced 代码块之外：每个行首围栏块（``` / ~~~，含围栏行本身与 info string）在管线开始前被整体遮成一个哨兵字符，跑完逐字还原，所以代码块内容逐字节原样保留。
+全部步骤只作用于 fenced 代码块与行内代码之外：每个行首围栏块（``` / ~~~，含围栏行本身与 info string）和每个配对的 `行内代码` 在管线开始前被整体遮成哨兵字符（围栏用 U+E000，行内代码用 U+E001），跑完逐字还原，所以代码内容逐字节原样保留。
 
 用法：python _tool_fmt_md.py [文件...] [-all]；-all 递归处理当前目录下所有未被 .toolignore 排除的 .md 且跳过确认；不给参数则同样递归，但先询问一次确认。
 
-已知边界：围栏必须位于行首（可缩进）。`> ``` ` 这类嵌在引用块里的围栏匹配不到，其中的内容仍会被排版；未闭合的围栏同样不遮蔽。
+已知边界：围栏必须位于行首（可缩进）。`> ``` ` 这类嵌在引用块里的围栏匹配不到，其中的内容仍会被排版；未闭合的围栏同样不遮蔽。行内代码按 CommonMark 近似配对：反引号串等长闭合、不跨空行、跳过转义的反引号；找不到闭合的单个反引号按字面保留。
 """
 
 import os
@@ -71,6 +71,8 @@ TABLE_NL_TOKEN = 'TABLE_NEWLINE_SOMETHING'
 # 用固定哨兵 + 按位置还原，不要用 chr(0xE000 + i)：索引数字是 ASCII 且落在 HW 类里，一旦与中文相邻就会被插空格；索引一大还会走出私有区撞进 CJK 区间。
 CODE_SENTINEL = '\uE000'
 CODE_SENTINEL_RE = re.compile(re.escape(CODE_SENTINEL))
+INLINE_CODE_SENTINEL = '\uE001'
+INLINE_CODE_SENTINEL_RE = re.compile(re.escape(INLINE_CODE_SENTINEL))
 
 # 围栏：行首（可缩进）连续 3 个以上 ` 或 ~，可带 info string；闭合围栏须同缩进、以同一串围栏字符起始，反向引用保证 ``` 与 ~~~ 不会互相闭合。
 # 匹配范围不含开头行之前的换行、也不含闭合行之后的换行——否则会吃掉围栏与相邻空行之间的换行，让 step_blank_lines 的「拆空行再翻倍」在围栏两侧得出错误结果。
@@ -104,12 +106,93 @@ def unmask_code_blocks(masked, blocks):
     return text
 
 
+def _is_escaped(text, index):
+    """index 处的字符是否被奇数个反斜杠转义。"""
+    count = 0
+    i = index - 1
+    while i >= 0 and text[i] == '\\':
+        count += 1
+        i -= 1
+    return count % 2 == 1
+
+
+def _find_inline_code_close(text, start, run_len):
+    """从 start 起找与开栏等长的反引号串；跨过 CODE_SENTINEL（围栏块）或空行则视为未闭合。"""
+    n = len(text)
+    j = start
+    while j < n:
+        ch = text[j]
+        if ch == CODE_SENTINEL:
+            return None
+        if ch == '\n':
+            # CommonMark 代码段不能跨段落：下一行若是空行（或文末）就没有闭合。
+            k = j + 1
+            while k < n and text[k] in ' \t':
+                k += 1
+            if k >= n or text[k] == '\n':
+                return None
+            j += 1
+            continue
+        if ch == '`':
+            k = j
+            while k < n and text[k] == '`':
+                k += 1
+            if k - j == run_len:
+                return k
+            j = k
+            continue
+        j += 1
+    return None
+
+
+def mask_inline_code(text):
+    """把配对的 `行内代码`（含两侧反引号）整体换成行内哨兵，返回 (掩码文本, 原始片段列表)。"""
+    spans = []
+    out = []
+    n = len(text)
+    i = 0
+    while i < n:
+        if text[i] == '`' and not _is_escaped(text, i):
+            j = i
+            while j < n and text[j] == '`':
+                j += 1
+            run_len = j - i
+            close_end = _find_inline_code_close(text, j, run_len)
+            if close_end is not None:
+                spans.append(text[i:close_end])
+                out.append(INLINE_CODE_SENTINEL)
+                i = close_end
+                continue
+            out.append(text[i:j])
+            i = j
+        else:
+            out.append(text[i])
+            i += 1
+    return ''.join(out), spans
+
+
+def unmask_inline_code(masked, spans):
+    """按出现顺序还原行内代码；数量不符直接报错。"""
+    remaining = iter(spans)
+
+    def put(_match):
+        try:
+            return next(remaining)
+        except StopIteration:
+            raise ValueError('行内代码哨兵数量不匹配：某个步骤改动了哨兵本身')
+
+    text = INLINE_CODE_SENTINEL_RE.sub(put, masked)
+    if INLINE_CODE_SENTINEL in text:
+        raise ValueError('行内代码哨兵数量不匹配：还原后仍有残留哨兵')
+    return text
+
+
 def assert_placeholders_absent(text, filepath):
     """源文件里若已出现占位符或哨兵文本，直接报错退出：宁可停下，也不要静默改坏内容。
 
-    一并覆盖哨兵：源文件若已含 U+E000，无围栏时 unmask 会 StopIteration，有围栏时则静默还原成错误的块；前置检查把这两种情况变成一条清晰报错。
+    一并覆盖哨兵：源文件若已含 U+E000 / U+E001，若无围栏或行内代码，unmask 会 StopIteration；有匹配块时则会静默还原成错误的位置。前置检查把这两种情况变成一条清晰报错。
     """
-    candidates = list(PLACEHOLDERS) + [BOLD_TOKEN, UNDERSCORE_TOKEN, LARGE_BLANK_TOKEN, TABLE_NL_TOKEN, CODE_SENTINEL]
+    candidates = list(PLACEHOLDERS) + [BOLD_TOKEN, UNDERSCORE_TOKEN, LARGE_BLANK_TOKEN, TABLE_NL_TOKEN, CODE_SENTINEL, INLINE_CODE_SENTINEL]
     offenders = [token for token in candidates if token in text]
     if offenders:
         raise SystemExit(f"[{filepath}] 源文件已包含占位符文本 {offenders}，请先改名后重跑；本次未做任何修改。")
@@ -295,10 +378,11 @@ def restore_placeholders(text):
 
 
 def format_markdown(text):
-    """排版规范化主流程：fenced 代码块整体绕过全部步骤，最后逐字还原。"""
+    """排版规范化主流程：fenced 代码块和行内代码整体绕过全部步骤，最后逐字还原。"""
     # 行尾统一 LF。\r 算文件卫生而非排版，所以放在掩码之前、全局生效；否则围栏内的 \r 会被原样还原，CRLF 输入变成「栏外 LF、栏内 CRLF」的混合行尾。
     text = text.replace('\r', '')
     text, blocks = mask_code_blocks(text)
+    text, inline_spans = mask_inline_code(text)
     text = step_hygiene(text)
     text = mask_deferred_placeholders(text)
     text = step_punctuation(text)
@@ -310,6 +394,7 @@ def format_markdown(text):
     text = step_whitespace_only_lines(text)
     text = step_blank_lines(text)
     text = restore_placeholders(text)
+    text = unmask_inline_code(text, inline_spans)
     return unmask_code_blocks(text, blocks)
 
 

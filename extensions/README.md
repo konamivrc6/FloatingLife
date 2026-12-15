@@ -136,6 +136,7 @@ python extensions/pack_vsix.py <扩展文件夹名> [<扩展文件夹名> ...]
 
 同步判定的口径是三条全满足：有上游、`ahead` / `behind` 为 0、工作区干净（含未跟踪文件）。细节和边界写在 `branch-status/README.md`。
 
-左键分支格弹本地分支选择器，选中即 checkout；**未同步一律拦下**，只弹警告说明原因。
+左键分支格弹本地分支选择器，选中即 checkout；**​未同步一律拦下​**，只弹警告说明原因。
 
 状态栏 item 没有右键 API——`StatusBarItem` 只有左键 `command`，`contributes.menus` 里也没有通用 `statusBar` 菜单 id。以后想在状态栏做菜单，一律走左键 QuickPick。
+
