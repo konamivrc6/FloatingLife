@@ -1,0 +1,57 @@
+{
+  "name": "markdown-quick-commands",
+  "displayName": "Markdown 快捷命令",
+  "description": "在 Markdown 里敲 /fmt 或 /push（及顿号变体）再回车，运行排版脚本或保存、提交、推送 Git。",
+  "version": "0.4.3",
+  "publisher": "local",
+  "engines": {
+    "vscode": "^1.70.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./main.js",
+  "activationEvents": [
+    "onLanguage:markdown",
+    "onCommand:markdownQuick.formatFile"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "markdownQuick.formatFile",
+        "title": "排版当前 Markdown 文件",
+        "category": "Markdown"
+      }
+    ],
+    "configuration": {
+      "title": "Markdown 快捷命令",
+      "properties": {
+        "markdownQuick.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "敲触发器（默认 /fmt、/push 及顿号变体）时自动执行。命令面板里的「Markdown: 排版当前 Markdown 文件」不受此项影响。"
+        },
+        "markdownQuick.fmtTrigger": {
+          "type": "string",
+          "default": "/fmt,、fmt",
+          "description": "排版触发词，多个用逗号分隔。在 Markdown 中敲出它、紧接着按回车才会触发；触发词和这次回车都会被删掉。写在 fenced 代码块里不触发。"
+        },
+        "markdownQuick.pushTrigger": {
+          "type": "string",
+          "default": "/push,、push",
+          "description": "推送触发词，多个用逗号分隔。触发词后面可以跟提交消息再按回车，第二次回车确认后依次保存、提交、推送。写在 fenced 代码块里不触发。"
+        },
+        "markdownQuick.scriptPath": {
+          "type": "string",
+          "default": "_tool_fmt_md.py",
+          "description": "排版脚本的位置。相对路径按当前文件所在的工作区根目录解析（没开工作区时从文件所在目录逐级向上找）；也可以填绝对路径。"
+        },
+        "markdownQuick.pythonPath": {
+          "type": "string",
+          "default": "python",
+          "description": "Python 解释器。默认走 PATH 上的 python；注意本机 python3 是应用商店占位程序，不要改成 python3。"
+        }
+      }
+    }
+  }
+}
