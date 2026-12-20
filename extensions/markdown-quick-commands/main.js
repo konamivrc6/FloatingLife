@@ -104,14 +104,19 @@ function findCommandHit(doc, changes, fmtTriggers, pushTriggers) {
       }
 
       if (best) {
-        const triggerStart = lineStart + best.idx;
+        // 触发词前紧贴着的一串 / 或 、 也算命令的一部分（比如 //////fmt、///、push），一并删掉。
+        let deleteFrom = best.idx;
+        while (deleteFrom > 0 && (before[deleteFrom - 1] === '/' || before[deleteFrom - 1] === '、')) {
+          deleteFrom -= 1;
+        }
+        const triggerStart = lineStart + deleteFrom;
         hit = {
           kind: best.kind,
           message: best.message,
           start: triggerStart,
           end: start + change.text.length,
           expected: text.slice(triggerStart, start + change.text.length),
-          commandText: before.slice(best.idx),
+          commandText: before.slice(deleteFrom),
         };
       }
     }
