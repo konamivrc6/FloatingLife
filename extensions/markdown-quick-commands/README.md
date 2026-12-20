@@ -49,8 +49,8 @@
 | 键 | 默认值 | 说明 |
 |---|---|---|
 | `markdownQuick.enabled` | `true` | 是否响应触发词。命令面板命令不受影响 |
-| `markdownQuick.fmtTrigger` | `/fmt,、fmt` | 排版触发词，多个用逗号分隔 |
-| `markdownQuick.pushTrigger` | `/push,、push` | 推送触发词，多个用逗号分隔 |
+| `markdownQuick.fmtTrigger` | `/fmt,、fmt` | 排版触发词 |
+| `markdownQuick.pushTrigger` | `/push,、push` | 推送触发词 |
 | `markdownQuick.scriptPath` | `_tool_fmt_md.py` | 相对路径按工作区根目录解析，没开工作区时从文件所在目录逐级向上找；也可填绝对路径 |
 | `markdownQuick.pythonPath` | `python` | `python3` 是应用商店占位程序，别改 |
 

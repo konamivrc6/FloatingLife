@@ -7,6 +7,7 @@ const vscode = require('vscode');
 const DEFAULT_SCRIPT_PATH = '_tool_fmt_md.py';
 const DEFAULT_FMT_TRIGGER = '/fmt,、fmt';
 const DEFAULT_PUSH_TRIGGER = '/push,、push';
+const DEFAULT_AMEND_TRIGGER = '/amend,、amend';
 const DEFAULT_PYTHON = 'python';
 
 // 排版一整部长篇小说（148 KB）实测约 0.7 s；60 s 还跑不完只可能是参数写错，让脚本退化成了递归模式。
@@ -37,10 +38,12 @@ function getSettings() {
   const cfg = vscode.workspace.getConfiguration(CONFIG_SECTION);
   const fmtTriggers = parseTriggers(cfg.get('fmtTrigger', DEFAULT_FMT_TRIGGER));
   const pushTriggers = parseTriggers(cfg.get('pushTrigger', DEFAULT_PUSH_TRIGGER));
+  const amendTriggers = parseTriggers(cfg.get('amendTrigger', DEFAULT_AMEND_TRIGGER));
   return {
     enabled: cfg.get('enabled', true),
     fmtTriggers: fmtTriggers.length ? fmtTriggers : parseTriggers(DEFAULT_FMT_TRIGGER),
     pushTriggers: pushTriggers.length ? pushTriggers : parseTriggers(DEFAULT_PUSH_TRIGGER),
+    amendTriggers: amendTriggers.length ? amendTriggers : parseTriggers(DEFAULT_AMEND_TRIGGER),
     scriptPath: cfg.get('scriptPath', DEFAULT_SCRIPT_PATH) || DEFAULT_SCRIPT_PATH,
     pythonPath: cfg.get('pythonPath', DEFAULT_PYTHON) || DEFAULT_PYTHON,
   };
@@ -52,10 +55,10 @@ function getSettings() {
 // （改动后的文档坐标）。
 //
 // 判据：这次改动是一次回车；在光标所在行的范围内（向前遇到 \n 就停）找最靠右的触发词。
-// /fmt 要求触发词紧贴光标；/push 要求触发词后面是空白或光标，空白后面的部分到光标为止就是提交消息。
+// /fmt 要求触发词紧贴光标；/push 和 /amend 要求触发词后面是空白或光标，空白后面的部分到光标为止就是提交消息。
 // 只看光标左侧，不必猜用户敲到第几个字符。删除范围覆盖整次插入（命令 + 回车及其自动缩进），
 // 否则残留的换行会和原有空行凑成 \n\n\n，排版工具会把它当成三连空行，插出一段 <br/>。
-function findCommandHit(doc, changes, fmtTriggers, pushTriggers) {
+function findCommandHit(doc, changes, fmtTriggers, pushTriggers, amendTriggers) {
   // 一次回车会插入换行，以及编辑器自动补的缩进或列表符号（在列表里回车得到的是 "\n- "）。
   // 这些都属于「这一次回车」，删的时候要一并撤掉。
   if (!changes.some((c) => ENTER_INSERT.test(c.text))) return null;
@@ -88,18 +91,23 @@ function findCommandHit(doc, changes, fmtTriggers, pushTriggers) {
         }
       }
 
-      for (const trigger of pushTriggers) {
-        let from = before.length;
-        while (from >= 0) {
-          const idx = before.lastIndexOf(trigger, from);
-          if (idx < 0) break;
-          const after = idx + trigger.length;
-          // 触发词后面要么直接是光标（没给消息），要么是空白分隔符；/pusher 这种不算命令。
-          if (after === before.length || /\s/.test(before[after])) {
-            consider('push', trigger, idx, before.slice(after).trim());
-            break;
+      for (const [kind, triggers] of [
+        ['push', pushTriggers],
+        ['amend', amendTriggers],
+      ]) {
+        for (const trigger of triggers) {
+          let from = before.length;
+          while (from >= 0) {
+            const idx = before.lastIndexOf(trigger, from);
+            if (idx < 0) break;
+            const after = idx + trigger.length;
+            // 触发词后面要么直接是光标（没给消息），要么是空白分隔符；/pusher 这种不算命令。
+            if (after === before.length || /\s/.test(before[after])) {
+              consider(kind, trigger, idx, before.slice(after).trim());
+              break;
+            }
+            from = idx - 1;
           }
-          from = idx - 1;
         }
       }
 
@@ -180,12 +188,17 @@ function mapOffsetThroughChanges(pos, changes) {
   return next;
 }
 
-function confirmPromptForBranch(branch) {
+function confirmPromptFor(kind, branch) {
   const lang = String(vscode.env.language || 'en').toLowerCase();
-  if (lang.startsWith('zh')) {
-    return `当前位于分支 **${branch}**，再按一次回车确认`;
+  const zh = lang.startsWith('zh');
+  if (kind === 'amend') {
+    return zh
+      ? `当前位于分支 **${branch}**，再按一次回车确认 amend 上次提交`
+      : `Currently on branch **${branch}**. Press Enter again to confirm amending the last commit`;
   }
-  return `Currently on branch **${branch}**. Press Enter again to confirm`;
+  return zh
+    ? `当前位于分支 **${branch}**，再按一次回车确认`
+    : `Currently on branch **${branch}**. Press Enter again to confirm`;
 }
 
 // 定位脚本：绝对路径直接用；相对路径先按「当前文件所在的工作区根目录」拼，
@@ -478,7 +491,7 @@ function activate(context) {
     const key = doc.uri.toString();
     const pending = clearPending(key);
     if (!pending) return;
-    output.appendLine(`已取消待确认的 /push（${reason}）`);
+    output.appendLine(`已取消待确认的命令（${reason}）`);
     // 推迟一轮，避免和正在应用的这次改动打架。
     setTimeout(() => {
       void restorePrompt(doc, pending);
@@ -488,7 +501,7 @@ function activate(context) {
   // 命令校验失败时直接把输入的命令换成短报错文字，不用弹通知，也不用用户自己删命令。
   async function failPushCommand(editor, hit, message) {
     const doc = editor.document;
-    output.appendLine(`/push 失败：${message}`);
+    output.appendLine(`/${hit.kind} 失败：${message}`);
     try {
       if (doc.isClosed) return;
       const range = new vscode.Range(doc.positionAt(hit.start), doc.positionAt(hit.end));
@@ -548,7 +561,8 @@ function activate(context) {
     }
     const dirty = statusRes.stdout.trim().length > 0;
     const message = (hit.message || '').trim();
-    if (!message && dirty) {
+    // /amend 没给消息时用 --no-edit 沿用原提交消息，所以不强制要求消息。
+    if (!message && dirty && hit.kind === 'push') {
       await failPushCommand(editor, hit, '需要提供提交消息');
       return;
     }
@@ -562,7 +576,7 @@ function activate(context) {
       return;
     }
 
-    const promptText = confirmPromptForBranch(branch);
+    const promptText = confirmPromptFor(hit.kind, branch);
     const range = new vscode.Range(doc.positionAt(hit.start), doc.positionAt(hit.end));
     let replaced = false;
     await internalEdit(async () => {
@@ -580,6 +594,7 @@ function activate(context) {
     const key = doc.uri.toString();
     const pending = {
       doc,
+      kind: hit.kind,
       promptText,
       promptStart: hit.start,
       originalCommand: hit.commandText,
@@ -645,18 +660,37 @@ function activate(context) {
         return;
       }
       const dirty = statusRes.stdout.trim().length > 0;
-      let committed = false;
+      if (pending.kind === 'push' && dirty && !pending.message.trim()) {
+        showError('需要提供提交消息');
+        return;
+      }
       if (dirty) {
-        const message = pending.message.trim();
-        if (!message) {
-          showError('需要提供提交消息');
-          return;
-        }
         const addRes = await runGit(pending.repoRoot, ['add', '-A'], 60000);
         if (addRes.error || addRes.timedOut || addRes.code !== 0) {
           showError(addRes.timedOut ? 'git add 超时' : 'git add 失败', '查看输出');
           return;
         }
+      }
+
+      let committed = false;
+      if (pending.kind === 'amend') {
+        // 有改动或有新消息才需要 amend；都没给就跳过提交，只做强制推送（比如上次推送失败后的重试）。
+        const message = pending.message.trim();
+        if (dirty || message) {
+          const commitArgs = message
+            ? ['commit', '--amend', '-m', message]
+            : ['commit', '--amend', '--no-edit'];
+          const commitRes = await runGit(pending.repoRoot, commitArgs, 60000);
+          if (commitRes.error || commitRes.timedOut || commitRes.code !== 0) {
+            showError(commitRes.timedOut ? 'git commit 超时' : 'git commit 失败', '查看输出');
+            return;
+          }
+          committed = true;
+        } else {
+          output.appendLine('没有待修改的改动，跳过 amend');
+        }
+      } else if (dirty) {
+        const message = pending.message.trim();
         const commitRes = await runGit(pending.repoRoot, ['commit', '-m', message], 60000);
         if (commitRes.error || commitRes.timedOut || commitRes.code !== 0) {
           showError(commitRes.timedOut ? 'git commit 超时' : 'git commit 失败', '查看输出');
@@ -668,24 +702,32 @@ function activate(context) {
       }
 
       // 5. 推送；分支还没有上游时自动建立 origin 上游。
+      // /amend 改写了历史，必须 force；--force-with-lease 比 --force 安全，远端有新提交时会拒绝推送。
+      // 分支没推过时带 --force-with-lease 也能正常工作（实测），所以统一带上，少一个分支判断。
       const upstreamRes = await runGit(
         pending.repoRoot,
         ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'],
         15000,
         true
       );
+      const forceArgs = pending.kind === 'amend' ? ['--force-with-lease'] : [];
       const pushArgs =
         upstreamRes.code === 0 && upstreamRes.stdout.trim()
-          ? ['push']
-          : ['push', '-u', 'origin', pending.branch];
+          ? ['push', ...forceArgs]
+          : ['push', ...forceArgs, '-u', 'origin', pending.branch];
       const pushRes = await runGit(pending.repoRoot, pushArgs, GIT_TIMEOUT_MS);
       if (pushRes.error || pushRes.timedOut || pushRes.code !== 0) {
         showError(pushRes.timedOut ? 'git push 超时' : 'git push 失败', '查看输出');
         return;
       }
 
+      const doneText = committed
+        ? pending.kind === 'amend'
+          ? '已 amend 并推送'
+          : '已提交并推送'
+        : '已推送';
       vscode.window.setStatusBarMessage(
-        `Markdown 快捷命令：${committed ? '已提交并推送' : '已推送'} ${pending.branch}`,
+        `Markdown 快捷命令：${doneText} ${pending.branch}`,
         5000
       );
     } catch (err) {
@@ -735,7 +777,13 @@ function activate(context) {
       return;
     }
 
-    const hit = findCommandHit(doc, event.contentChanges, settings.fmtTriggers, settings.pushTriggers);
+    const hit = findCommandHit(
+      doc,
+      event.contentChanges,
+      settings.fmtTriggers,
+      settings.pushTriggers,
+      settings.amendTriggers
+    );
     if (!hit) return;
 
     // 代码块里的触发词多半是正文或示例，不当作命令。这一步要取全文，所以只在命中触发词后才做。
