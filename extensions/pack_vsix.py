@@ -5,6 +5,7 @@
     python pack_vsix.py <扩展文件夹名> [<扩展文件夹名> ...]
     python pack_vsix.py                          # 打包 extensions/ 下所有含 package.json 的子文件夹
 """
+import fnmatch
 import json
 import sys
 import zipfile
@@ -57,8 +58,11 @@ def build_vsix(ext_dir):
     description = pkg.get("description", "")
     engine = pkg.get("engines", {}).get("vscode", "^1.70.0")
 
+    # 排版工具生成的 *_Original* 备份不属于扩展，跳过（与 .gitignore 的规则一致）。
     files = sorted(
-        f.relative_to(ext_dir).as_posix() for f in ext_dir.rglob("*") if f.is_file()
+        f.relative_to(ext_dir).as_posix()
+        for f in ext_dir.rglob("*")
+        if f.is_file() and not fnmatch.fnmatch(f.name, "*_Original*")
     )
 
     assets = [
